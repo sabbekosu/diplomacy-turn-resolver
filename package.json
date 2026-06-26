@@ -1,0 +1,23 @@
+{
+  "name": "diplomacy-turn-resolver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/server",
+    "packages/client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm -w @diplomacy/server run dev",
+    "dev:client": "npm -w @diplomacy/client run dev",
+    "build": "npm -w @diplomacy/client run build",
+    "start": "npm -w @diplomacy/server run start",
+    "test": "npm -w @diplomacy/shared run test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "puppeteer-core": "^23.11.1"
+  }
+}
