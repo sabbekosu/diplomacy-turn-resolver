@@ -11,13 +11,16 @@ import {
   type UnitState,
   type UnitType,
 } from '@diplomacy/shared';
-import { Button } from '../ui/kit';
+import { initialPublicOriginInput, isLocalOrigin, normalizeOrigin, savePublicOriginInput } from '../net/share';
+import { Button, TextInput } from '../ui/kit';
+import { Qr } from '../ui/Qr';
 
 export function GmControls({ state, send }: { state: GameState; send: (m: ClientMsg) => void }) {
   const [negMin, setNegMin] = useState(10);
   const [writeMin, setWriteMin] = useState(5);
   const [confirm, setConfirm] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
+  const [showPlayers, setShowPlayers] = useState(false);
 
   // reset confirm whenever the phase changes
   const phaseKey = `${state.phase.year}-${state.phase.season}-${state.phase.kind}`;
@@ -97,6 +100,9 @@ export function GmControls({ state, send }: { state: GameState; send: (m: Client
       <Button variant="ghost" onClick={() => setShowEdit((v) => !v)} style={miniBtn}>
         Edit units
       </Button>
+      <Button variant="ghost" onClick={() => setShowPlayers((v) => !v)} style={miniBtn}>
+        Players
+      </Button>
 
       {confirm ? (
         <div style={{ display: 'flex', gap: 6 }}>
@@ -113,6 +119,7 @@ export function GmControls({ state, send }: { state: GameState; send: (m: Client
         </Button>
       )}
 
+      {showPlayers && <PlayerManager state={state} send={send} />}
       {showEdit && <UnitEditor state={state} send={send} />}
     </div>
   );
@@ -127,6 +134,106 @@ const selectStyle = {
   padding: 6,
   minHeight: 32,
 } as const;
+
+function PlayerManager({ state, send }: { state: GameState; send: (m: ClientMsg) => void }) {
+  const [publicOriginInput, setPublicOriginInput] = useState(initialPublicOriginInput);
+  const originOverride = useMemo(() => normalizeOrigin(publicOriginInput), [publicOriginInput]);
+  const needsPublicOrigin = isLocalOrigin(location.origin);
+  const shareOrigin = originOverride || location.origin;
+  const joinUrl = `${shareOrigin}/?code=${state.code}`;
+
+  useEffect(() => {
+    savePublicOriginInput(publicOriginInput, originOverride);
+  }, [originOverride, publicOriginInput]);
+
+  return (
+    <div
+      style={{
+        flexBasis: '100%',
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 16,
+        alignItems: 'flex-start',
+        paddingTop: 8,
+        borderTop: '1px solid var(--border)',
+      }}
+    >
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 280, flex: '1 1 320px' }}>
+        <Qr text={joinUrl} size={104} />
+        <div style={{ minWidth: 0 }}>
+          <div style={{ color: 'var(--muted)', fontSize: 12 }}>Join code</div>
+          <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: 4 }}>{state.code}</div>
+          <code style={{ display: 'block', wordBreak: 'break-all', fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+            {joinUrl}
+          </code>
+          {needsPublicOrigin && (
+            <div style={{ marginTop: 8, maxWidth: 340 }}>
+              <TextInput
+                value={publicOriginInput}
+                onChange={setPublicOriginInput}
+                placeholder="https://your-tunnel.trycloudflare.com"
+                style={{ fontSize: 13, padding: '8px 10px' }}
+              />
+              <div style={{ color: originOverride ? 'var(--muted)' : 'var(--danger)', fontSize: 12, marginTop: 4 }}>
+                {originOverride
+                  ? 'QR code is using this public URL.'
+                  : 'Paste your public tunnel URL so phones do not scan localhost.'}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div style={{ flex: '2 1 420px', minWidth: 280 }}>
+        <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 6 }}>Player control</div>
+        <div style={{ display: 'grid', gap: 6 }}>
+          {state.players.map((p) => (
+            <div
+              key={p.id}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '12px minmax(120px, 1fr) minmax(132px, 180px)',
+                gap: 8,
+                alignItems: 'center',
+              }}
+            >
+              <span
+                title={p.connected ? 'connected' : 'disconnected'}
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 8,
+                  background: p.connected ? 'var(--ok)' : 'var(--muted)',
+                }}
+              />
+              <div style={{ minWidth: 0 }}>
+                <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
+                  {p.name}
+                </span>
+                <span style={{ color: 'var(--muted)', fontSize: 12 }}>
+                  {p.isGM ? 'GM' : p.nation ? POWER_LABEL[p.nation] : 'waiting'}
+                </span>
+              </div>
+              <select
+                value={p.nation ?? ''}
+                onChange={(e) => send({ t: 'assign', playerId: p.id, nation: (e.target.value || null) as Power | null })}
+                disabled={p.isGM}
+                style={selectStyle}
+              >
+                <option value="">No country</option>
+                {POWERS.map((n) => (
+                  <option key={n} value={n}>
+                    {POWER_LABEL[n]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function UnitEditor({ state, send }: { state: GameState; send: (m: ClientMsg) => void }) {
   const [mode, setMode] = useState<'add' | 'move'>('move');

@@ -1,29 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { POWERS, POWER_COLORS, POWER_LABEL, type GameState, type Power } from '@diplomacy/shared';
 import { useGame, type Identity } from '../net/game';
+import { initialPublicOriginInput, isLocalOrigin, normalizeOrigin, savePublicOriginInput } from '../net/share';
 import { Button, Card, TextInput } from '../ui/kit';
 import { Qr } from '../ui/Qr';
-
-const PUBLIC_ORIGIN_KEY = 'diplomacy.publicOrigin';
-const BUILD_PUBLIC_ORIGIN = (import.meta.env.VITE_PUBLIC_ORIGIN as string | undefined) ?? '';
 
 export function Lobby({ state, identity }: { state: GameState; identity: Identity }) {
   const { send, leave } = useGame();
   const me = state.players.find((p) => p.id === identity.playerId);
   const isGM = !!me?.isGM;
   const claimedBy = (nation: Power) => state.players.find((p) => p.nation === nation);
-  const [publicOriginInput, setPublicOriginInput] = useState(() => {
-    const fromQuery = new URLSearchParams(location.search).get('publicOrigin') ?? '';
-    return fromQuery || localStorage.getItem(PUBLIC_ORIGIN_KEY) || BUILD_PUBLIC_ORIGIN;
-  });
+  const [publicOriginInput, setPublicOriginInput] = useState(initialPublicOriginInput);
   const originOverride = useMemo(() => normalizeOrigin(publicOriginInput), [publicOriginInput]);
   const needsPublicOrigin = isLocalOrigin(location.origin);
   const shareOrigin = originOverride || location.origin;
   const joinUrl = `${shareOrigin}/?code=${state.code}`;
 
   useEffect(() => {
-    if (originOverride) localStorage.setItem(PUBLIC_ORIGIN_KEY, originOverride);
-    else if (!publicOriginInput.trim()) localStorage.removeItem(PUBLIC_ORIGIN_KEY);
+    savePublicOriginInput(publicOriginInput, originOverride);
   }, [originOverride, publicOriginInput]);
 
   return (
@@ -150,31 +144,4 @@ export function Lobby({ state, identity }: { state: GameState; identity: Identit
       )}
     </div>
   );
-}
-
-function normalizeOrigin(value: string): string {
-  const raw = value.trim();
-  if (!raw) return '';
-  try {
-    const url = new URL(raw.includes('://') ? raw : `https://${raw}`);
-    return `${url.protocol}//${url.host}`;
-  } catch {
-    return '';
-  }
-}
-
-function isLocalOrigin(origin: string): boolean {
-  try {
-    const host = new URL(origin).hostname;
-    return (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host.startsWith('192.168.') ||
-      host.startsWith('10.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-    );
-  } catch {
-    return false;
-  }
 }
